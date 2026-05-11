@@ -1,0 +1,194 @@
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SmartColumnSystem"
+screenGui.ResetOnSpawn = false -- Does not disappear on death
+screenGui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+
+-- Main Control Panel
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 320, 0, 160)
+frame.Position = UDim2.new(0.5, -160, 0.05, 0)
+frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true 
+frame.Parent = screenGui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+-- Minimize Button
+local btnMin = Instance.new("TextButton")
+btnMin.Size = UDim2.new(0, 30, 0, 30)
+btnMin.Position = UDim2.new(1, -35, 0, 5)
+btnMin.Text = "-"
+btnMin.Font = Enum.Font.GothamBold
+btnMin.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+btnMin.TextColor3 = Color3.new(1, 1, 1)
+btnMin.Parent = frame
+Instance.new("UICorner", btnMin).CornerRadius = UDim.new(0, 5)
+
+-- Open Button (Hidden by default)
+local btnOpen = Instance.new("TextButton")
+btnOpen.Size = UDim2.new(0, 80, 0, 35)
+btnOpen.Position = UDim2.new(0.5, -40, 0.02, 0)
+btnOpen.Text = "OPEN"
+btnOpen.Visible = false
+btnOpen.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+btnOpen.TextColor3 = Color3.new(1, 1, 1)
+btnOpen.Font = Enum.Font.GothamBold
+btnOpen.Parent = screenGui
+Instance.new("UICorner", btnOpen).CornerRadius = UDim.new(0, 8)
+
+-- Toggle Visibility
+btnMin.MouseButton1Click:Connect(function()
+    frame.Visible = false
+    btnOpen.Visible = true
+end)
+
+btnOpen.MouseButton1Click:Connect(function()
+    frame.Visible = true
+    btnOpen.Visible = false
+end)
+
+-- Function to create action buttons
+local function createBtn(name, pos, color)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 90, 0, 35)
+    btn.Position = pos
+    btn.Text = name
+    btn.Font = Enum.Font.GothamBold
+    btn.BackgroundColor3 = color
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Parent = frame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    return btn
+end
+
+local btnAdd = createBtn("Add", UDim2.new(0, 15, 0, 25), Color3.fromRGB(46, 204, 113))
+local btnTest = createBtn("Test", UDim2.new(0, 115, 0, 25), Color3.fromRGB(52, 152, 219))
+local btnDelete = createBtn("Delete", UDim2.new(0, 215, 0, 25), Color3.fromRGB(231, 76, 60))
+local btnAuto = createBtn("Auto: OFF", UDim2.new(0, 15, 0, 70), Color3.fromRGB(100, 100, 100))
+
+local speedInput = Instance.new("TextBox")
+speedInput.Size = UDim2.new(0, 290, 0, 30)
+speedInput.Position = UDim2.new(0, 15, 0, 115)
+speedInput.Text = "0.5"
+speedInput.PlaceholderText = "Travel Speed (sec)"
+speedInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+speedInput.TextColor3 = Color3.new(1, 1, 1)
+speedInput.Parent = frame
+Instance.new("UICorner", speedInput).CornerRadius = UDim.new(0, 6)
+
+-----------------------------------------------------------
+-- CORE LOGIC
+-----------------------------------------------------------
+
+local TweenService = game:GetService("TweenService")
+local player = game.Players.LocalPlayer
+local columns = {}
+local isAutoTesting = false
+local isAutoPlacing = false
+local currentTween = nil
+
+local folder = workspace:FindFirstChild("SystemColumns") or Instance.new("Folder", workspace)
+folder.Name = "SystemColumns"
+
+local function spawnColumn()
+    local char = player.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local col = Instance.new("Part")
+        col.Size = Vector3.new(0.2, 8, 0.2)
+        col.Material = Enum.Material.Neon
+        col.Anchored = true
+        col.CanCollide = false -- No collision for players
+        col.CFrame = char.HumanoidRootPart.CFrame
+        col.Color = Color3.fromRGB(255, 255, 255)
+        col.Parent = folder
+        table.insert(columns, col)
+        btnAdd.Text = "Add (" .. #columns .. ")"
+    end
+end
+
+local function countNearby(pos, radius)
+    local count = 0
+    for _, col in pairs(columns) do
+        if col and col.Parent and (col.Position - pos).Magnitude < radius then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+btnAdd.MouseButton1Click:Connect(spawnColumn)
+
+-- Auto Placing (Max 5 if stationary)
+btnAuto.MouseButton1Click:Connect(function()
+    isAutoPlacing = not isAutoPlacing
+    if isAutoPlacing then
+        btnAuto.Text = "Auto: ON"
+        btnAuto.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
+        task.spawn(function()
+            local lastPos = Vector3.new(0, 1000, 0)
+            while isAutoPlacing do
+                local char = player.Character
+                if char and char:FindFirstChild("HumanoidRootPart") then
+                    local currentPos = char.HumanoidRootPart.Position
+                    local dist = (currentPos - lastPos).Magnitude
+                    local nearby = countNearby(currentPos, 3)
+                    
+                    if dist > 5 then
+                        spawnColumn()
+                        lastPos = currentPos
+                    elseif nearby < 5 then
+                        spawnColumn()
+                        task.wait(0.5)
+                    end
+                end
+                task.wait(0.2)
+            end
+        end)
+    else
+        btnAuto.Text = "Auto: OFF"
+        btnAuto.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+    end
+end)
+
+-- Sequential Smooth Travel
+btnTest.MouseButton1Click:Connect(function()
+    if #columns == 0 then return end
+    if isAutoTesting then
+        isAutoTesting = false
+        if currentTween then currentTween:Cancel() end
+        btnTest.Text = "Test"
+        btnTest.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
+    else
+        isAutoTesting = true
+        btnTest.Text = "STOP"
+        btnTest.BackgroundColor3 = Color3.fromRGB(230, 126, 34)
+        local tSpeed = tonumber(speedInput.Text) or 0.5
+        task.spawn(function()
+            for i = 1, #columns do
+                if not isAutoTesting then break end
+                local target = columns[i]
+                local char = player.Character
+                if target and char and char:FindFirstChild("HumanoidRootPart") then
+                    btnTest.Text = "STOP ("..i..")"
+                    local info = TweenInfo.new(tSpeed, Enum.EasingStyle.Linear)
+                    currentTween = TweenService:Create(char.HumanoidRootPart, info, {CFrame = target.CFrame})
+                    currentTween:Play()
+                    currentTween.Completed:Wait()
+                end
+            end
+            isAutoTesting = false
+            btnTest.Text = "Test"
+            btnTest.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
+        end)
+    end
+end)
+
+-- Delete Last Item
+btnDelete.MouseButton1Click:Connect(function()
+    if #columns > 0 then
+        local last = table.remove(columns, #columns)
+        if last then last:Destroy() end
+        btnAdd.Text = #columns > 0 and "Add ("..#columns..")" or "Add"
+    end
+end)
